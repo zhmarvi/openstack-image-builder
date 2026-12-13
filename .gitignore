@@ -1,0 +1,22 @@
+# Build artefacts and downloads (never commit images, ISOs or keys)
+/cache/
+/output/
+/work/
+*.qcow2
+*.raw
+*.img
+*.iso
+*.vhdx
+*.pkr.hcl.lock
+.packer.d/
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+# Secrets and local overrides
+*.local.yaml
+.env
+clouds.yaml
+secure.yaml

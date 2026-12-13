@@ -1,0 +1,31 @@
+name: almalinux-10
+family: rhel                 # debian | rhel
+source:
+  url: https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
+  checksum_url: https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/CHECKSUM
+  checksum_algo: sha256
+build:
+  method: virt-customize
+  # Declarative operations; Python translates these into virt-customize flags.
+  update: true             # --update
+  install: [qemu-guest-agent]   # --install
+  uninstall: []            # --uninstall
+  run_commands: []         # --run-command (inline) ; use scripts for anything longer
+  run_scripts: []          # --run (files under scripts/guest/)
+  copy_in: []              # --copy-in <src>:<dest-dir>
+  enable_services: [qemu-guest-agent]
+  selinux_relabel: true      # --selinux-relabel (rhel only)
+  truncate_machine_id: true
+  disk_size: 10G           # qemu-img resize before customizing
+glance:
+  disk_format: qcow2
+  container_format: bare
+  visibility: private
+  properties:
+    os_type: linux
+    os_distro: almalinux
+    os_version: "10"
+    hw_qemu_guest_agent: "yes"
+    hw_disk_bus: virtio
+    hw_vif_model: virtio
+    hw_scsi_model: virtio-scsi
