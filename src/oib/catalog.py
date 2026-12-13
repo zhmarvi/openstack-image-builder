@@ -11,10 +11,15 @@ import yaml
 ROOT = Path(os.environ.get("OIB_ROOT", Path.cwd())).resolve()
 CATALOG_DIR = ROOT / "catalog"
 
-REQUIRED = {
-    "": ("name", "family", "source", "build", "glance"),
-    "source": ("url", "checksum_url", "checksum_algo"),
-    "build": ("method",),
+COMMON = ("name", "family", "source", "build", "glance")
+# Per build method: required keys per section.
+METHODS: dict[str, dict[str, tuple[str, ...]]] = {
+    "virt-customize": {"source": ("url", "checksum_algo")},
+    "packer": {
+        "source": ("url", "filename", "checksum_algo", "checksum"),
+        "virtio": ("url", "filename", "checksum_algo", "checksum"),
+        "build": ("template", "unattend_template", "image_index", "virtio_os", "disk_size"),
+    },
 }
 
 
@@ -32,12 +37,19 @@ def load(name: str, catalog_dir: Path = CATALOG_DIR) -> dict[str, Any]:
 
 
 def validate(entry: dict[str, Any]) -> None:
-    for section, keys in REQUIRED.items():
-        node = entry if not section else entry.get(section)
+    for key in COMMON:
+        if key not in entry:
+            raise CatalogError(f"missing {key}")
+    method = entry["build"].get("method")
+    if method not in METHODS:
+        raise CatalogError(f"unsupported build method {method!r}")
+    for section, keys in METHODS[method].items():
+        node = entry.get(section)
         if not isinstance(node, dict):
             raise CatalogError(f"missing section {section!r}")
         for key in keys:
-            if key not in node:
-                raise CatalogError(f"missing {section + '.' if section else ''}{key}")
-    if entry["build"]["method"] != "virt-customize":
-        raise CatalogError(f"unsupported build method {entry['build']['method']!r}")
+            if node.get(key) in (None, ""):
+                raise CatalogError(f"missing {section}.{key}")
+    src = entry["source"]
+    if method == "virt-customize" and not (src.get("checksum_url") or src.get("checksum")):
+        raise CatalogError("source needs checksum_url or checksum")

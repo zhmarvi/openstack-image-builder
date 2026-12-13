@@ -56,24 +56,34 @@ def _download(url: str, dest: Path) -> None:
     tmp.replace(dest)
 
 
-def fetch(entry: dict, cache_dir: Path) -> tuple[Path, str]:
-    """Return (verified image path, sha hex). Always re-reads the checksum file."""
-    src = entry["source"]
-    algo = src["checksum_algo"]
-    filename = src["url"].rsplit("/", 1)[-1]
-    cache_dir.mkdir(parents=True, exist_ok=True)
+def fetch_artifact(spec: dict, cache_dir: Path) -> tuple[Path, str]:
+    """Download one artefact and verify it. Return (path, hex digest).
 
-    if not src["checksum_url"].startswith("https://"):
-        raise VerifyError("refusing non-HTTPS checksum url")
-    with urllib.request.urlopen(src["checksum_url"], timeout=60) as r:
-        sums = parse_checksums(r.read().decode(), algo)
-    want = expected_hash(sums, filename)
+    The expected digest comes from `checksum` (pinned in the catalog) or is looked up in
+    the upstream `checksum_url` file, which is re-read on every run.
+    """
+    algo = spec["checksum_algo"]
+    filename = spec.get("filename") or spec["url"].rsplit("/", 1)[-1]
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if spec.get("checksum"):
+        want = spec["checksum"].lower()
+    else:
+        if not spec["checksum_url"].startswith("https://"):
+            raise VerifyError("refusing non-HTTPS checksum url")
+        with urllib.request.urlopen(spec["checksum_url"], timeout=60) as r:
+            sums = parse_checksums(r.read().decode(), algo)
+        want = expected_hash(sums, filename)
 
     dest = cache_dir / filename
     if not dest.exists() or file_hash(dest, algo) != want:
-        _download(src["url"], dest)
+        _download(spec["url"], dest)
     got = file_hash(dest, algo)
     if got != want:
         dest.unlink()
         raise VerifyError(f"{algo} mismatch for {filename}: expected {want}, got {got}")
     return dest, got
+
+
+def fetch(entry: dict, cache_dir: Path) -> tuple[Path, str]:
+    """Fetch and verify the entry's main source image or ISO."""
+    return fetch_artifact(entry["source"], cache_dir)

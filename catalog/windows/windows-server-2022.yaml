@@ -1,18 +1,26 @@
-# DEFERRED: Linux comes first. Not yet implemented.
-name: windows-server-2022-eval
+# Evaluation media from the Microsoft Evaluation Center (180-day eval). Do not redistribute
+# built images; use your own licensed media and keys for production.
+name: windows-server-2022
 family: windows
 source:
-  type: iso
-  url: ""                  # Microsoft Evaluation Center URL, or local path in cache/
+  # fwlink redirects to the current eval ISO; the pinned checksum catches upstream changes.
+  url: https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US
+  filename: ws2022-eval.iso
   checksum_algo: sha256
-  checksum: ""
-  virtio_win_iso: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso
+  checksum: 3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325
+virtio:
+  url: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+  filename: virtio-win-0.1.302.iso
+  checksum_algo: sha256
+  checksum: 303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d
 build:
   method: packer
   template: packer/windows/windows.pkr.hcl
   unattend_template: templates/windows/Autounattend.xml.j2
+  image_index: 4           # Datacenter Evaluation (Desktop Experience); 3 = Datacenter Core
+  virtio_os: 2k22
+  locale: en-US
   disk_size: 40G
-  edition: "Windows Server 2022 SERVERSTANDARD"
 glance:
   disk_format: qcow2
   container_format: bare
@@ -21,8 +29,8 @@ glance:
     os_type: windows
     os_distro: windows
     os_version: "2022"
+    os_admin_user: Admin   # created by Cloudbase-Init
     hw_qemu_guest_agent: "yes"
     hw_disk_bus: virtio
     hw_vif_model: virtio
-    hw_firmware_type: uefi
-    hw_machine_type: q35
+    hw_firmware_type: bios
