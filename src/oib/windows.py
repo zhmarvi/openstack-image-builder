@@ -16,7 +16,9 @@ from .build import _require, _tool_version, finalize, output_paths
 CD_LETTERS = ["D", "E", "F", "G"]
 # Paths copied from the virtio-win ISO. {os} is build.virtio_os, e.g. 2k22 or 2k25.
 VIRTIO_DRIVER_DIRS = ["viostor", "vioscsi", "NetKVM", "Balloon", "vioserial"]
-VIRTIO_FILES = ["virtio-win-guest-tools.exe"]
+# Only the guest agent: the all-in-one virtio-win-guest-tools.exe reinstalls NetKVM, which
+# takes the NIC down until a reboot and strands the build.
+VIRTIO_FILES = ["guest-agent/qemu-ga-x86_64.msi"]
 
 
 def admin_password(length: int = 24) -> str:
@@ -44,7 +46,7 @@ def extract_virtio(virtio_iso: Path, virtio_os: str, dest: Path) -> None:
     """Copy only the drivers this Windows version needs out of the virtio-win ISO."""
     (dest / "virtio").mkdir(parents=True, exist_ok=True)
     pairs = [(f"/{d}/{virtio_os}/amd64", dest / "virtio" / d) for d in VIRTIO_DRIVER_DIRS]
-    pairs += [(f"/{f}", dest / f) for f in VIRTIO_FILES]
+    pairs += [(f"/{f}", dest / Path(f).name) for f in VIRTIO_FILES]
     for src, dst in pairs:
         subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(virtio_iso),
                         "-extract", src, str(dst)], check=True, capture_output=True)
