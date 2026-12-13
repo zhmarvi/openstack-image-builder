@@ -32,18 +32,32 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _root_uuid(image: Path) -> str:
+    """UUID of the filesystem libguestfs mounts at / when inspecting the image."""
+    for line in _guestfish(image, "mountpoints").splitlines():
+        dev, _, mnt = line.partition(": ")
+        if mnt.strip() == "/":
+            return _guestfish(image, "vfs-uuid", dev.strip())
+    raise RuntimeError("could not determine root filesystem")
+
+
 def _check_bls_entries(image: Path) -> list[str]:
-    """Every non-rescue boot entry must carry root= (see scripts/guest/rhel-pin-kernel-cmdline.sh)."""
-    fails = []
+    """Every non-rescue boot entry must point root= at this image's root filesystem.
+
+    Guards against kernel-install copying the libguestfs appliance cmdline
+    (see scripts/guest/rhel-pin-kernel-cmdline.sh).
+    """
     entries = _guestfish(image, "glob-expand", "/boot/loader/entries/*.conf").splitlines()
     if not entries:
         return ["no BLS boot entries found"]
+    want = f"root=UUID={_root_uuid(image)}"
+    fails = []
     for e in entries:
         if "rescue" in e:
             continue
         opts = [ln for ln in _guestfish(image, "cat", e).splitlines() if ln.startswith("options")]
-        if not opts or "root=" not in opts[0]:
-            fails.append(f"boot entry {e.rsplit('/', 1)[-1]} has no root= (would not boot)")
+        if not opts or want not in opts[0].split():
+            fails.append(f"boot entry {e.rsplit('/', 1)[-1]} lacks {want} (would not boot)")
     return fails
 
 
