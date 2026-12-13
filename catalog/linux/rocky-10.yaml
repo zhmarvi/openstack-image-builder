@@ -16,7 +16,7 @@ build:
   run_scripts: []          # --run (files under scripts/guest/)
   copy_in: []              # --copy-in <src>:<dest-dir>
   enable_services: [qemu-guest-agent]
-  selinux_relabel: true      # --selinux-relabel (rhel only)
+  selinux_relabel: true      # relabel with the guest setfiles as the last step
   truncate_machine_id: true
   disk_size: 10G           # qemu-img resize before customizing
 glance:

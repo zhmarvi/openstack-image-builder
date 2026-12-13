@@ -40,8 +40,10 @@ def virt_customize_args(entry: dict, image: Path, repo_root: Path) -> list[str]:
         args += ["--run-command", f"systemctl enable {svc}"]
     if b.get("truncate_machine_id"):
         args += ["--truncate", "/etc/machine-id"]
+    # Never let virt-customize relabel itself (see scripts/guest/selinux-relabel.sh).
+    args.append("--no-selinux-relabel")
     if b.get("selinux_relabel"):
-        args.append("--selinux-relabel")
+        args += ["--run", _repo_path("scripts/guest/selinux-relabel.sh", repo_root)]
     return args
 
 

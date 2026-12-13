@@ -41,6 +41,23 @@ def _root_uuid(image: Path) -> str:
     raise RuntimeError("could not determine root filesystem")
 
 
+# Files that package updates replace and that must be labelled for the guest to boot.
+SELINUX_PROBES = ("/usr/lib/systemd/systemd", "/usr/lib64/ld-linux-x86-64.so.2", "/usr/bin/bash")
+
+
+def _check_selinux_labels(image: Path) -> list[str]:
+    """Images must ship fully labelled (no first-boot relabel; see selinux-relabel.sh)."""
+    fails = []
+    if _guestfish(image, "is-file", "/.autorelabel") == "true":
+        fails.append("/.autorelabel present (labels were not applied at build time)")
+    for path in SELINUX_PROBES:
+        try:
+            _guestfish(image, "lgetxattr", path, "security.selinux")
+        except subprocess.CalledProcessError:
+            fails.append(f"{path} has no SELinux label")
+    return fails
+
+
 def _check_bls_entries(image: Path) -> list[str]:
     """Every non-rescue boot entry must point root= at this image's root filesystem.
 
@@ -105,6 +122,7 @@ def verify(entry: dict, image: Path) -> list[str]:
             fails.append("cloud-init not installed")
         if entry["family"] == "rhel":
             fails += _check_bls_entries(image)
+            fails += _check_selinux_labels(image)
     except subprocess.CalledProcessError as e:
         fails.append(f"guest inspection failed: {(e.stderr or '').strip()[-200:]}")
     return fails
