@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from datetime import datetime, timezone
@@ -50,6 +51,8 @@ def build(entry: dict, source: Path, sha: str, work: Path, output: Path, root: P
         if not shutil.which(tool):
             raise RuntimeError(f"{tool} not found; run on a Linux host with libguestfs-tools")
     work.mkdir(parents=True, exist_ok=True)
+    # libguestfs writes its appliance overlay to TMPDIR; keep it on the scratch disk.
+    env = {**os.environ, "TMPDIR": str(work.resolve())}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
     out_dir = output / entry["name"]
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -60,7 +63,7 @@ def build(entry: dict, source: Path, sha: str, work: Path, output: Path, root: P
     size = entry["build"].get("disk_size")
     if size:
         subprocess.run(["qemu-img", "resize", str(scratch), size], check=True)
-    subprocess.run(virt_customize_args(entry, scratch, root), check=True)
+    subprocess.run(virt_customize_args(entry, scratch, root), check=True, env=env)
     subprocess.run(["qemu-img", "convert", "-c", "-O", "qcow2", str(scratch), str(final)],
                    check=True)
     scratch.unlink()

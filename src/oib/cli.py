@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -10,6 +11,10 @@ from . import catalog
 from . import fetch as fetch_mod
 
 ROOT = catalog.ROOT
+# Override where large files go: OIB_CACHE (downloads), OIB_WORK (scratch), OIB_OUTPUT (images).
+CACHE = Path(os.environ.get("OIB_CACHE", ROOT / "cache"))
+WORK = Path(os.environ.get("OIB_WORK", ROOT / "work"))
+OUTPUT = Path(os.environ.get("OIB_OUTPUT", ROOT / "output"))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,10 +33,10 @@ def main(argv: list[str] | None = None) -> int:
             cmd = build_mod.virt_customize_args(entry, Path(f"work/{entry['name']}.qcow2"), ROOT)
             print(shlex.join(cmd))
             return 0
-        path, sha = fetch_mod.fetch(entry, ROOT / "cache")
+        path, sha = fetch_mod.fetch(entry, CACHE)
         print(f"verified {path.name} {sha}")
         if args.cmd == "build":
-            out = build_mod.build(entry, path, sha, ROOT / "work", ROOT / "output", ROOT)
+            out = build_mod.build(entry, path, sha, WORK, OUTPUT, ROOT)
             print(f"built {out}")
     except (catalog.CatalogError, fetch_mod.VerifyError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)
