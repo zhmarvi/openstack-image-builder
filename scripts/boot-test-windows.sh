@@ -7,7 +7,8 @@ set -euo pipefail
 img=$(realpath "$1"); timeout_s=${2:-5400}
 work=$(mktemp -d "${OIB_WORK:-/tmp}/boot-test-win.XXXXXX")
 qpid=""
-cleanup() { [ -n "$qpid" ] && kill "$qpid" 2>/dev/null; rm -rf "$work"; }
+# shellcheck disable=SC2329  # invoked by the EXIT trap
+cleanup() { if [ -n "$qpid" ]; then kill "$qpid" 2>/dev/null || true; fi; rm -rf "$work"; }
 trap cleanup EXIT
 
 mkdir -p "$work/cd/openstack/latest"
