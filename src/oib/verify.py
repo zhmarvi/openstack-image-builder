@@ -78,10 +78,74 @@ def _check_bls_entries(image: Path) -> list[str]:
     return fails
 
 
+def _check_linux(entry: dict, image: Path) -> list[str]:
+    fails = []
+    props = entry["glance"]["properties"]
+    osr = dict(
+        line.split("=", 1)
+        for line in _guestfish(image, "cat", "/etc/os-release").splitlines()
+        if "=" in line
+    )
+    osr = {k: v.strip('"') for k, v in osr.items()}
+    if osr.get("ID") != props["os_distro"]:
+        fails.append(f"os-release ID {osr.get('ID')!r} != {props['os_distro']!r}")
+    if not osr.get("VERSION_ID", "").startswith(props["os_version"]):
+        fails.append(f"os-release VERSION_ID {osr.get('VERSION_ID')!r} != {props['os_version']!r}")
+    if _guestfish(image, "filesize", "/etc/machine-id") != "0":
+        fails.append("/etc/machine-id is not empty (clones would share an ID)")
+    if not any(_guestfish(image, "is-file", p) == "true" for p in QEMU_GA):
+        fails.append("qemu-ga not installed")
+    if _guestfish(image, "is-file", "/usr/bin/cloud-init") != "true":
+        fails.append("cloud-init not installed")
+    if entry["family"] == "rhel":
+        fails += _check_bls_entries(image)
+        fails += _check_selinux_labels(image)
+    return fails
+
+
+# Windows paths (relative to C:), checked case-insensitively.
+WIN_REQUIRED = {
+    "Cloudbase-Init": "/Program Files/Cloudbase Solutions/Cloudbase-Init/Python/Scripts/cloudbase-init.exe",
+    "qemu-ga": "/Program Files/Qemu-ga/qemu-ga.exe",
+    "viostor driver": "/Windows/System32/drivers/viostor.sys",
+    "netkvm driver": "/Windows/System32/drivers/netkvm.sys",
+}
+# Build-time files that must not ship (they reveal or re-open build access).
+WIN_FORBIDDEN = ("/Windows/Temp/oib-sysprep.ps1", "/Windows/Temp/oib-first-logon.log")
+
+
+def _win_path(image: Path, path: str) -> str:
+    return _guestfish(image, "case-sensitive-path", path)
+
+
+def _win_exists(image: Path, path: str) -> bool:
+    try:
+        return _guestfish(image, "is-file", _win_path(image, path)) == "true"
+    except subprocess.CalledProcessError:  # a parent directory is missing
+        return False
+
+
+def _check_windows(entry: dict, image: Path) -> list[str]:
+    fails = []
+    root = _guestfish(image, "inspect-get-roots").splitlines()[0]
+    product = _guestfish(image, "inspect-get-product-name", root)
+    if entry["glance"]["properties"]["os_version"] not in product:
+        fails.append(f"product {product!r} does not match os_version")
+    state = _guestfish(image, "cat", _win_path(image, "/Windows/Setup/State/State.ini"))
+    if "IMAGE_STATE_GENERALIZE_RESEAL_TO_OOBE" not in state:
+        fails.append("image is not generalized (sysprep did not complete)")
+    for what, path in WIN_REQUIRED.items():
+        if not _win_exists(image, path):
+            fails.append(f"{what} missing ({path})")
+    for path in WIN_FORBIDDEN:
+        if _win_exists(image, path):
+            fails.append(f"build artefact left in image: {path}")
+    return fails
+
+
 def verify(entry: dict, image: Path) -> list[str]:
     """Return a list of failure messages; empty means the image passed."""
     fails: list[str] = []
-    props = entry["glance"]["properties"]
 
     info = json.loads(_run(["qemu-img", "info", "--output=json", str(image)]))
     if info["format"] != entry["glance"]["disk_format"]:
@@ -101,28 +165,10 @@ def verify(entry: dict, image: Path) -> list[str]:
         fails.append("missing MANIFEST.json")
 
     try:
-        osr = dict(
-            line.split("=", 1)
-            for line in _guestfish(image, "cat", "/etc/os-release").splitlines()
-            if "=" in line
-        )
-        osr = {k: v.strip('"') for k, v in osr.items()}
-        if osr.get("ID") != props["os_distro"]:
-            fails.append(f"os-release ID {osr.get('ID')!r} != {props['os_distro']!r}")
-        if not osr.get("VERSION_ID", "").startswith(props["os_version"]):
-            fails.append(
-                f"os-release VERSION_ID {osr.get('VERSION_ID')!r} != {props['os_version']!r}"
-            )
-
-        if _guestfish(image, "filesize", "/etc/machine-id") != "0":
-            fails.append("/etc/machine-id is not empty (clones would share an ID)")
-        if not any(_guestfish(image, "is-file", p) == "true" for p in QEMU_GA):
-            fails.append("qemu-ga not installed")
-        if _guestfish(image, "is-file", "/usr/bin/cloud-init") != "true":
-            fails.append("cloud-init not installed")
-        if entry["family"] == "rhel":
-            fails += _check_bls_entries(image)
-            fails += _check_selinux_labels(image)
+        if entry["family"] == "windows":
+            fails += _check_windows(entry, image)
+        else:
+            fails += _check_linux(entry, image)
     except subprocess.CalledProcessError as e:
         fails.append(f"guest inspection failed: {(e.stderr or '').strip()[-200:]}")
     return fails
