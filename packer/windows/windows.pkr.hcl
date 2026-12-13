@@ -54,12 +54,15 @@ source "qemu" "windows" {
 build {
   sources = ["source.qemu.windows"]
 
+  # Guest tools are installed at first logon (see first-logon.ps1); only check them here.
   provisioner "powershell" {
-    scripts = ["${var.cd_dir}/install-guest-tools.ps1", "${var.cd_dir}/install-cloudbase-init.ps1"]
+    scripts = ["${var.cd_dir}/check-guest-tools.ps1", "${var.cd_dir}/install-cloudbase-init.ps1"]
+    timeout = "2h"
   }
 
   provisioner "file" {
     source      = "${var.cd_dir}/sysprep.ps1"
     destination = "C:/Windows/Temp/oib-sysprep.ps1"
+    timeout     = "10m"
   }
 }

@@ -64,8 +64,8 @@
       <FirstLogonCommands>
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
-          <CommandLine>cmd /c for %d in ({{ cd_letters | join(' ') }}) do if exist %d:\enable-winrm.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %d:\enable-winrm.ps1</CommandLine>
-          <Description>Enable WinRM for the Packer build</Description>
+          <CommandLine>cmd /c for %d in ({{ cd_letters | join(' ') }}) do if exist %d:\first-logon.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %d:\first-logon.ps1</CommandLine>
+          <Description>Install guest tools, then enable WinRM for Packer</Description>
         </SynchronousCommand>
       </FirstLogonCommands>
     </component>

@@ -7,6 +7,6 @@ winrm set winrm/config/service '@{AllowUnencrypted="fawinrm set winrm/config/ser
 # The build Administrator password is random and discarded; Cloudbase-Init creates
 # the login user ("Admin") from instance metadata. Disable the built-in account.
 net user Administrator /active:no
-Remove-Item $PSCommandPath
+Remove-Item $PSCommandPath, C:\Windows\Temp\oib-first-logon.log -ErrorAction SilentlyContinue
 $cbi = 'C:\Program Files\Cloudbase Solutions\Cloudbase-Init\conf\Unattend.xml'
 & "$env:SystemRoot\System32\Sysprep\sysprep.exe" /generalize /oobe /shutdown /quiet "/unattend:$cbi"
