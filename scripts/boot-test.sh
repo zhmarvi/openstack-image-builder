@@ -17,6 +17,10 @@ qemu-img create -q -f qcow2 -b "$img" -F qcow2 "$work/overlay.qcow2"
 accel=tcg; [ -w /dev/kvm ] && accel=kvm
 timeout "$timeout_s" qemu-system-x86_64 -machine "q35,accel=$accel" -cpu max -smp 2 -m 2048 \
   -drive "file=$work/overlay.qcow2,if=virtio" -drive "file=$work/seed.iso,if=virtio,format=raw" \
+  -device virtio-serial -chardev "socket,id=qga,path=$work/qga.sock,server=on,wait=off" \
+  -device virtserialport,chardev=qga,name=org.qemu.guest_agent.0 \
   -nic user,model=virtio-net-pci -display none -serial "file:$work/serial.log" -no-reboot || true
 if grep -q 'OIB-BOOT-OK ga=active' "$work/serial.log"; then echo "PASS $img"; else
-  echo "FAIL $img"; tail -n 30 "$work/serial.log"; exit 1; fi
+  cp "$work/serial.log" "${OIB_WORK:-/tmp}/boot-test-failed.log"
+  echo "FAIL $img (serial log: ${OIB_WORK:-/tmp}/boot-test-failed.log)"; grep -a 'OIB-BOOT' "$work/serial.log" || true
+  exit 1; fi
