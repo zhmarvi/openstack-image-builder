@@ -7,13 +7,12 @@ source:
 build:
   method: virt-customize
   # Declarative operations; Python translates these into virt-customize flags.
+  # Scripts run before --update (inside the image).
+  pre_update_scripts: [scripts/guest/rhel-pin-kernel-cmdline.sh]
   update: true             # --update
   install: [qemu-guest-agent]   # --install
   uninstall: []            # --uninstall
-  run_commands:            # --run-command (inline); use scripts for anything longer
-    # --update installs a kernel and builds a host-only initramfs inside the libguestfs
-    # appliance, which lacks virtio_blk. Rebuild generically so it boots on OpenStack.
-    - dracut --force --no-hostonly --regenerate-all
+  run_commands: []         # --run-command (inline); use scripts for anything longer
   run_scripts: []          # --run (files under scripts/guest/)
   copy_in: []              # --copy-in <src>:<dest-dir>
   enable_services: [qemu-guest-agent]

@@ -12,9 +12,18 @@ from . import __version__
 from .verify import sha256_file
 
 
+def _repo_path(script: str, repo_root: Path) -> str:
+    path = (repo_root / script).resolve()
+    if repo_root.resolve() not in path.parents:
+        raise ValueError(f"script outside repo: {script}")
+    return str(path)
+
+
 def virt_customize_args(entry: dict, image: Path, repo_root: Path) -> list[str]:
     b = entry["build"]
     args = ["virt-customize", "-a", str(image)]
+    for script in b.get("pre_update_scripts", []):
+        args += ["--run", _repo_path(script, repo_root)]
     if b.get("update"):
         args.append("--update")
     if b.get("install"):
@@ -26,10 +35,7 @@ def virt_customize_args(entry: dict, image: Path, repo_root: Path) -> list[str]:
     for cmd in b.get("run_commands", []):
         args += ["--run-command", cmd]
     for script in b.get("run_scripts", []):
-        path = (repo_root / script).resolve()
-        if repo_root.resolve() not in path.parents:
-            raise ValueError(f"script outside repo: {script}")
-        args += ["--run", str(path)]
+        args += ["--run", _repo_path(script, repo_root)]
     for svc in b.get("enable_services", []):
         args += ["--run-command", f"systemctl enable {svc}"]
     if b.get("truncate_machine_id"):

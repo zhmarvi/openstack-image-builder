@@ -32,6 +32,21 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _check_bls_entries(image: Path) -> list[str]:
+    """Every non-rescue boot entry must carry root= (see scripts/guest/rhel-pin-kernel-cmdline.sh)."""
+    fails = []
+    entries = _guestfish(image, "glob-expand", "/boot/loader/entries/*.conf").splitlines()
+    if not entries:
+        return ["no BLS boot entries found"]
+    for e in entries:
+        if "rescue" in e:
+            continue
+        opts = [ln for ln in _guestfish(image, "cat", e).splitlines() if ln.startswith("options")]
+        if not opts or "root=" not in opts[0]:
+            fails.append(f"boot entry {e.rsplit('/', 1)[-1]} has no root= (would not boot)")
+    return fails
+
+
 def verify(entry: dict, image: Path) -> list[str]:
     """Return a list of failure messages; empty means the image passed."""
     fails: list[str] = []
@@ -74,6 +89,8 @@ def verify(entry: dict, image: Path) -> list[str]:
             fails.append("qemu-ga not installed")
         if _guestfish(image, "is-file", "/usr/bin/cloud-init") != "true":
             fails.append("cloud-init not installed")
+        if entry["family"] == "rhel":
+            fails += _check_bls_entries(image)
     except subprocess.CalledProcessError as e:
         fails.append(f"guest inspection failed: {(e.stderr or '').strip()[-200:]}")
     return fails

@@ -20,3 +20,10 @@ def test_rhel_gets_selinux_relabel_last():
 def test_debian_has_no_relabel():
     assert "--selinux-relabel" not in virt_customize_args(catalog.load("debian-13"),
                                                           Path("w.qcow2"), ROOT)
+
+
+def test_rhel_pins_cmdline_before_update():
+    args = virt_customize_args(catalog.load("almalinux-10"), Path("w.qcow2"), ROOT)
+    run = args.index("--run")
+    assert args[run + 1].endswith("scripts/guest/rhel-pin-kernel-cmdline.sh")
+    assert run < args.index("--update")
