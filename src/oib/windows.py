@@ -42,22 +42,30 @@ def render_unattend(entry: dict, root: Path, password: str) -> str:
 
 def extract_virtio(virtio_iso: Path, virtio_os: str, dest: Path) -> None:
     """Copy only the drivers this Windows version needs out of the virtio-win ISO."""
-    dest.mkdir(parents=True, exist_ok=True)
-    for d in VIRTIO_DRIVER_DIRS:
+    (dest / "virtio").mkdir(parents=True, exist_ok=True)
+    pairs = [(f"/{d}/{virtio_os}/amd64", dest / "virtio" / d) for d in VIRTIO_DRIVER_DIRS]
+    pairs += [(f"/{f}", dest / f) for f in VIRTIO_FILES]
+    for src, dst in pairs:
         subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(virtio_iso),
-                        "-extract", f"/{d}/{virtio_os}/amd64", str(dest / "virtio" / d)],
-                       check=True, capture_output=True)
-    for f in VIRTIO_FILES:
-        subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(virtio_iso),
-                        "-extract", f"/{f}", str(dest / f)], check=True, capture_output=True)
-    # xorriso keeps the ISO's read-only modes; make the tree removable.
-    for p in [dest, *dest.rglob("*")]:
+                        "-extract", src, str(dst)], check=True, capture_output=True)
+        # xorriso restores the ISO's read-only modes, which blocks the next extraction
+        # into the same parent and later cleanup.
+        _make_writable(dest)
+
+
+def _make_writable(path: Path) -> None:
+    for p in [path, *path.rglob("*")]:
         p.chmod(0o700 if p.is_dir() else 0o600)
 
 
+def _remove(path: Path) -> None:
+    if path.exists():
+        _make_writable(path)
+        shutil.rmtree(path)
+
+
 def build_cd(entry: dict, root: Path, virtio_iso: Path, cd_dir: Path, password: str) -> None:
-    if cd_dir.exists():
-        shutil.rmtree(cd_dir)
+    _remove(cd_dir)
     cd_dir.mkdir(parents=True, mode=0o700)
     unattend = cd_dir / "Autounattend.xml"
     unattend.touch(mode=0o600)
@@ -98,18 +106,18 @@ def build(entry: dict, iso: Path, iso_sha: str, virtio_iso: Path, virtio_sha: st
     _, final = output_paths(entry, output)
 
     password = admin_password()
-    build_cd(entry, root, virtio_iso, cd_dir, password)
     # Password goes through the environment, never argv (visible in ps).
     env = {**os.environ, "PKR_VAR_admin_password": password, "TMPDIR": str(work.resolve()),
            "PACKER_LOG": os.environ.get("PACKER_LOG", "0")}
     template = str(root / entry["build"]["template"])
     try:
+        build_cd(entry, root, virtio_iso, cd_dir, password)
         subprocess.run(["packer", "init", template], check=True, env=env)
         subprocess.run(["packer", "build",
                         *packer_vars(entry, iso, iso_sha, cd_dir, packer_out, accel), template],
                        check=True, env=env)
     finally:
-        shutil.rmtree(cd_dir, ignore_errors=True)  # holds the rendered password
+        _remove(cd_dir)  # holds the rendered password
 
     src, vio = entry["source"], entry["virtio"]
     final = finalize(

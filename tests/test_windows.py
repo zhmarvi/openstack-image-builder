@@ -34,3 +34,14 @@ def test_packer_vars_never_contain_password():
     args = windows.packer_vars(entry, Path("x.iso"), "ab", Path("cd"), Path("out"), "tcg")
     assert not any("password" in a for a in args)
     assert "accelerator=tcg" in args and "timeout=24h" in args
+
+
+def test_remove_handles_read_only_tree(tmp_path):
+    d = tmp_path / "cd" / "virtio" / "viostor"
+    d.mkdir(parents=True)
+    (d / "Autounattend.xml").write_text("secret")
+    (d / "Autounattend.xml").chmod(0o400)
+    d.chmod(0o500)
+    d.parent.chmod(0o500)
+    windows._remove(tmp_path / "cd")
+    assert not (tmp_path / "cd").exists()
