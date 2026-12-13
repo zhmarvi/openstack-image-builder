@@ -1,4 +1,4 @@
- """Post-build checks on a finished image (offline, via qemu-img and libguestfs)."""
+"""Post-build checks on a finished image (offline, via qemu-img and libguestfs)."""
 from __future__ import annotations
 
 import hashlib
