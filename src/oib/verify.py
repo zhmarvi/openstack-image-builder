@@ -1,0 +1,79 @@
+"""Post-build checks on a finished image (offline, via qemu-img and libguestfs)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+QEMU_GA = ("/usr/sbin/qemu-ga", "/usr/bin/qemu-ga")
+
+
+def _run(cmd: list[str]) -> str:
+    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+
+
+def _guestfish(image: Path, *args: str) -> str:
+    return _run(["guestfish", "--ro", "-a", str(image), "-i", *args]).strip()
+
+
+def latest_image(output: Path, name: str) -> Path:
+    found = sorted((output / name).glob(f"{name}-*.qcow2"))
+    if not found:
+        raise FileNotFoundError(f"no built image for {name} in {output}")
+    return found[-1]
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify(entry: dict, image: Path) -> list[str]:
+    """Return a list of failure messages; empty means the image passed."""
+    fails: list[str] = []
+    props = entry["glance"]["properties"]
+
+    info = json.loads(_run(["qemu-img", "info", "--output=json", str(image)]))
+    if info["format"] != entry["glance"]["disk_format"]:
+        fails.append(f"format is {info['format']}, expected {entry['glance']['disk_format']}")
+    chk = subprocess.run(
+        ["qemu-img", "check", str(image)], check=False, capture_output=True, text=True
+    )
+    if chk.returncode != 0:
+        fails.append(f"qemu-img check failed: {chk.stdout.strip()[-200:]}")
+
+    sidecar = image.with_name(image.name + ".sha256")
+    if not sidecar.exists():
+        fails.append("missing .sha256 sidecar")
+    elif sidecar.read_text().split()[0] != sha256_file(image):
+        fails.append("sha256 does not match sidecar")
+    if not image.with_name(image.name + ".MANIFEST.json").exists():
+        fails.append("missing MANIFEST.json")
+
+    try:
+        osr = dict(
+            line.split("=", 1)
+            for line in _guestfish(image, "cat", "/etc/os-release").splitlines()
+            if "=" in line
+        )
+        osr = {k: v.strip('"') for k, v in osr.items()}
+        if osr.get("ID") != props["os_distro"]:
+            fails.append(f"os-release ID {osr.get('ID')!r} != {props['os_distro']!r}")
+        if not osr.get("VERSION_ID", "").startswith(props["os_version"]):
+            fails.append(
+                f"os-release VERSION_ID {osr.get('VERSION_ID')!r} != {props['os_version']!r}"
+            )
+
+        if _guestfish(image, "filesize", "/etc/machine-id") != "0":
+            fails.append("/etc/machine-id is not empty (clones would share an ID)")
+        if not any(_guestfish(image, "is-file", p) == "true" for p in QEMU_GA):
+            fails.append("qemu-ga not installed")
+        if _guestfish(image, "is-file", "/usr/bin/cloud-init") != "true":
+            fails.append("cloud-init not installed")
+    except subprocess.CalledProcessError as e:
+        fails.append(f"guest inspection failed: {(e.stderr or '').strip()[-200:]}")
+    return fails

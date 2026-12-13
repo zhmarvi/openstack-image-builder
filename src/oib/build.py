@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
+from .verify import sha256_file
 
 
 def virt_customize_args(entry: dict, image: Path, repo_root: Path) -> list[str]:
@@ -67,6 +68,7 @@ def build(entry: dict, source: Path, sha: str, work: Path, output: Path, root: P
     subprocess.run(["qemu-img", "convert", "-c", "-O", "qcow2", str(scratch), str(final)],
                    check=True)
     scratch.unlink()
+    (out_dir / f"{final.name}.sha256").write_text(f"{sha256_file(final)}  {final.name}\n")
 
     manifest = {
         "name": entry["name"],
