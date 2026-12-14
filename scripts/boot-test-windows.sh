@@ -30,7 +30,10 @@ qpid=$!
 end=$((SECONDS + timeout_s))
 while [ $SECONDS -lt $end ] && kill -0 "$qpid" 2>/dev/null; do
   if grep -aq "Plugins execution done" "$work/serial.log" 2>/dev/null; then
-    if grep -aq "ConfigDriveService" "$work/serial.log"; then echo "PASS $img"; exit 0; fi
+    if grep -aq "ConfigDriveService" "$work/serial.log"; then
+      cp "$work/serial.log" "${OIB_WORK:-/tmp}/boot-test-$(basename "$img" .qcow2).log"
+      echo "PASS $img"; exit 0
+    fi
   fi
   sleep 20
 done
