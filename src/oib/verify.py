@@ -107,9 +107,18 @@ def _check_linux(entry: dict, image: Path) -> list[str]:
 WIN_REQUIRED = {
     "Cloudbase-Init": "/Program Files/Cloudbase Solutions/Cloudbase-Init/Python/Scripts/cloudbase-init.exe",
     "qemu-ga": "/Program Files/Qemu-ga/qemu-ga.exe",
-    "viostor driver": "/Windows/System32/drivers/viostor.sys",
-    "netkvm driver": "/Windows/System32/drivers/netkvm.sys",
 }
+# VirtIO drivers Windows needs to boot from a virtio disk and reach the network.
+WIN_DRIVERS = ("viostor", "netkvm")
+
+
+def _win_driver_installed(image: Path, name: str) -> bool:
+    """Server 2022 copies drivers to System32\\drivers; Server 2025 runs them from the
+    DriverStore (FileRepository\\<name>.inf_amd64_<hash>\\<name>.sys). Accept either."""
+    if _win_exists(image, f"/Windows/System32/drivers/{name}.sys"):
+        return True
+    repo = _win_path(image, "/Windows/System32/DriverStore/FileRepository")
+    return bool(_guestfish(image, "glob-expand", f"{repo}/{name}.inf_amd64_*/{name}.sys"))
 # Build-time files that must not ship (they reveal or re-open build access).
 WIN_FORBIDDEN = ("/Windows/Temp/oib-sysprep.ps1", "/Windows/Temp/oib-first-logon.log")
 
@@ -137,6 +146,9 @@ def _check_windows(entry: dict, image: Path) -> list[str]:
     for what, path in WIN_REQUIRED.items():
         if not _win_exists(image, path):
             fails.append(f"{what} missing ({path})")
+    for name in WIN_DRIVERS:
+        if not _win_driver_installed(image, name):
+            fails.append(f"{name} driver not installed")
     for path in WIN_FORBIDDEN:
         if _win_exists(image, path):
             fails.append(f"build artefact left in image: {path}")
